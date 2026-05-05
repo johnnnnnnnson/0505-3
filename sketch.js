@@ -14,24 +14,24 @@ function setup() {
   video.hide(); // 隱藏原本預設產生在畫布外的 HTML 影片標籤
   
   // 初始化臉部辨識模型 (facemesh)
-  try {
-    faceMesh = ml5.faceMesh(video, () => {
-      console.log("模型載入成功");
+  if (ml5.faceMesh) {
+    // 支援最新版 ml5 (v1.0+)
+    faceMesh = ml5.faceMesh({ maxFaces: 1 }, () => {
+      console.log("模型載入成功 (v1.x)");
     });
     faceMesh.detectStart(video, (results) => {
       faces = results;
     });
-  } catch (err) {
-    try {
-      faceMesh = ml5.facemesh(video, () => {
-        console.log("模型載入成功");
-      });
-      faceMesh.on("predict", (results) => {
-        faces = results;
-      });
-    } catch (e) {
-      console.log("模型載入失敗");
-    }
+  } else if (ml5.facemesh) {
+    // 支援舊版 ml5 (v0.12.x)
+    faceMesh = ml5.facemesh(video, () => {
+      console.log("模型載入成功 (v0.12.x)");
+    });
+    faceMesh.on("predict", (results) => {
+      faces = results;
+    });
+  } else {
+    console.log("找不到 ml5.faceMesh 或 ml5.facemesh，請確認 ml5.js 已成功載入");
   }
   
   // 產生截圖按鈕
@@ -70,7 +70,7 @@ function draw() {
   }
   
   // 若辨識到臉部，開始進行遮罩與線條繪製
-  if (faces && faces.length > 0) {
+  if (faces && faces.length > 0 && video.width > 0) {
     let face = faces[0];
     let keypoints = face.keypoints || face.scaledMesh; // 相容不同版本 ml5 API
       
@@ -111,18 +111,26 @@ function draw() {
       endShape(CLOSE);
       
       // 定義利用 line 指令畫線的輔助函數
-      let drawLines = (indices, c, weight) => {
+      let drawLines = (indices, c, weight, closeLoop = true) => {
+        push();
         stroke(c);
         strokeWeight(weight);
+        // 加上發光效果增強視覺
+        drawingContext.shadowBlur = 10;
+        drawingContext.shadowColor = c;
+        
         for (let j = 0; j < indices.length - 1; j++) {
           let p1 = mappedPoints[indices[j]];
           let p2 = mappedPoints[indices[j+1]];
           if (p1 && p2) line(p1.x, p1.y, p2.x, p2.y);
         }
-        // 將結尾與開頭串連
-        let pStart = mappedPoints[indices[0]];
-        let pEnd = mappedPoints[indices[indices.length - 1]];
-        if (pStart && pEnd) line(pEnd.x, pEnd.y, pStart.x, pStart.y);
+        // 根據參數決定是否將結尾與開頭串連
+        if (closeLoop) {
+          let pStart = mappedPoints[indices[0]];
+          let pEnd = mappedPoints[indices[indices.length - 1]];
+          if (pStart && pEnd) line(pEnd.x, pEnd.y, pStart.x, pStart.y);
+        }
+        pop();
       };
       
       // 1. 畫出臉部的藍色螢光輪廓，粗細 2
@@ -145,6 +153,24 @@ function draw() {
       let leftEyeInner = [263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249];
       drawLines(rightEyeInner, color(255), 1);
       drawLines(leftEyeInner, color(255), 1);
+      
+      // 5. 眉毛 (不封閉線段)
+      let rightEyebrow = [46, 53, 52, 65, 55, 107, 66, 105, 63, 70];
+      let leftEyebrow = [276, 283, 282, 295, 285, 336, 296, 334, 293, 300];
+      drawLines(rightEyebrow, color(255, 255, 0), 2, false);
+      drawLines(leftEyebrow, color(255, 255, 0), 2, false);
+      
+      // 6. 鼻子中線 (不封閉線段)
+      let nose = [168, 6, 197, 195, 5, 4, 1, 19, 94];
+      drawLines(nose, color(0, 255, 0), 2, false);
+      
+      // 7. 畫出所有 468 個特徵點，增強科技感網點效果
+      fill(255, 150);
+      noStroke();
+      for (let j = 0; j < mappedPoints.length; j++) {
+        let pt = mappedPoints[j];
+        if (pt) circle(pt.x, pt.y, 1.5);
+      }
     }
   }
 }
