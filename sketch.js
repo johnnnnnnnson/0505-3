@@ -4,6 +4,7 @@ let video;
 let faceMesh;
 let faces = [];
 let btn;
+let isModelLoaded = false;
 
 function setup() {
   // 1. 產生一個全螢幕的畫布
@@ -18,14 +19,16 @@ function setup() {
     // 支援最新版 ml5 (v1.0+)
     faceMesh = ml5.faceMesh({ maxFaces: 1 }, () => {
       console.log("模型載入成功 (v1.x)");
-    });
-    faceMesh.detectStart(video, (results) => {
-      faces = results;
+      isModelLoaded = true;
+      faceMesh.detectStart(video, (results) => {
+        faces = results;
+      });
     });
   } else if (ml5.facemesh) {
     // 支援舊版 ml5 (v0.12.x)
     faceMesh = ml5.facemesh(video, () => {
       console.log("模型載入成功 (v0.12.x)");
+      isModelLoaded = true;
     });
     faceMesh.on("predict", (results) => {
       faces = results;
@@ -67,6 +70,15 @@ function draw() {
     scale(-1, 1);
     image(video, 0, 0, vidW, vidH);
     pop();
+  }
+  
+  // 顯示模型載入中的提示文字
+  if (!isModelLoaded) {
+    fill(255, 50, 50);
+    noStroke();
+    textAlign(CENTER, CENTER);
+    textSize(20);
+    text("AI 模型載入中，請稍候...", width / 2, startY + vidH + 30);
   }
   
   // 若辨識到臉部，開始進行遮罩與線條繪製
